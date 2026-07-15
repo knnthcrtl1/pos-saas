@@ -1,0 +1,35 @@
+{
+  "name": "pos-saas",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MVP POS for a quick-service restaurant — TypeScript microservices monorepo",
+  "packageManager": "pnpm@10.30.3",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "setup": "node scripts/setup-db.mjs",
+    "generate": "pnpm -r run generate",
+    "dev": "pnpm -r --parallel --stream run dev",
+    "dev:services": "pnpm --parallel --stream --filter @pos/catalog --filter @pos/inventory --filter @pos/orders --filter @pos/gateway run dev",
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "migrate": "pnpm -r --sequential run migrate",
+    "seed": "pnpm --filter @pos/catalog run seed && pnpm --filter @pos/inventory run seed",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "dotenv-cli": "^11.0.0",
+    "pg": "^8.13.1"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "prisma",
+      "esbuild",
+      "sharp"
+    ]
+  }
+}

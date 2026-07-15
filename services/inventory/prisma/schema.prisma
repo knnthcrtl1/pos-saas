@@ -1,0 +1,47 @@
+// Inventory service — owns stock. Nobody else touches pos_inventory.
+// productId values reference catalog products by ID only (never by FK/DB access).
+
+// Per-service generated client (pnpm shares one @prisma/client across the
+// workspace, so the default output would let services clobber each other).
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  runtime      = "nodejs"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("INVENTORY_DATABASE_URL")
+}
+
+model StockLevel {
+  productId String   @id
+  quantity  Int
+  updatedAt DateTime @updatedAt
+
+  @@map("stock_levels")
+}
+
+model StockMovement {
+  id        String   @id @default(uuid())
+  productId String
+  /// Signed change: negative for SALE, positive for RESTOCK / VOID_RESTORE.
+  delta     Int
+  /// SALE | RESTOCK | VOID_RESTORE — see StockMovementReason in @pos/shared.
+  reason    String
+  /// Correlating order id when the movement stems from an order.
+  orderRef  String?
+  createdAt DateTime @default(now())
+
+  @@index([productId])
+  @@map("stock_movements")
+}
+
+/// Idempotency ledger: eventIds this service has already handled (replay-safe).
+model ProcessedEvent {
+  eventId   String   @id
+  handledAt DateTime @default(now())
+
+  @@map("processed_events")
+}

@@ -1,0 +1,73 @@
+// Orders service — owns the order lifecycle. Nobody else touches pos_orders.
+// Product name/price are snapshotted onto order items so this service never
+// needs catalog's database.
+
+// Per-service generated client (pnpm shares one @prisma/client across the
+// workspace, so the default output would let services clobber each other).
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  runtime      = "nodejs"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("ORDERS_DATABASE_URL")
+}
+
+model Order {
+  id            String      @id @default(uuid())
+  /// Daily sequence, zero-padded for display ("042"). Unique per business date.
+  orderNumber   String
+  /// Local YYYY-MM-DD the number sequence belongs to.
+  businessDate  String
+  /// DINE_IN | TAKE_OUT
+  type          String
+  /// PENDING_PAYMENT | PAID | PREPARING | READY | COMPLETED | NEEDS_ATTENTION | VOIDED
+  status        String
+  /// CASH | CARD
+  paymentMethod String
+  totalCents    Int
+  voidReason    String?
+  items         OrderItem[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([businessDate, orderNumber])
+  @@index([status])
+  @@index([businessDate])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                 String @id @default(uuid())
+  orderId            String
+  order              Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId          String
+  nameSnapshot       String
+  priceSnapshotCents Int
+  quantity           Int
+  /// Array of SelectedOption from @pos/shared (option/choice labels + price deltas).
+  selectedOptions    Json
+  lineTotalCents     Int
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+/// One row per business date; counter increments to hand out daily order numbers.
+model OrderCounter {
+  businessDate String @id
+  counter      Int    @default(0)
+
+  @@map("order_counters")
+}
+
+/// Idempotency ledger: eventIds this service has already handled (replay-safe).
+model ProcessedEvent {
+  eventId   String   @id
+  handledAt DateTime @default(now())
+
+  @@map("processed_events")
+}

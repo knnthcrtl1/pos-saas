@@ -1,0 +1,51 @@
+// Catalog service — owns menu structure. Nobody else touches pos_catalog.
+
+// Per-service generated client (pnpm shares one @prisma/client across the
+// workspace, so the default output would let services clobber each other).
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  runtime      = "nodejs"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("CATALOG_DATABASE_URL")
+}
+
+model Category {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  sortOrder Int       @default(0)
+  products  Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id                String          @id @default(uuid())
+  categoryId        String
+  category          Category        @relation(fields: [categoryId], references: [id])
+  name              String
+  priceCents        Int
+  active            Boolean         @default(true)
+  imageColor        String
+  lowStockThreshold Int             @default(10)
+  options           ProductOption[]
+
+  @@index([categoryId])
+  @@map("products")
+}
+
+model ProductOption {
+  id        String  @id @default(uuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name      String
+  /// Array of { id, label, priceDeltaCents } — see OptionChoice in @pos/shared.
+  choices   Json
+
+  @@index([productId])
+  @@map("product_options")
+}
