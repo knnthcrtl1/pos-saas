@@ -1,0 +1,44 @@
+// Identity service — owns employees, credentials, and refresh sessions.
+// Nobody else touches pos_identity. Roles are enforced at the gateway from the
+// signed access JWT; this service is the only place credentials live.
+
+// Per-service generated client (pnpm shares one @prisma/client across the
+// workspace, so the default output would let services clobber each other).
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  runtime      = "nodejs"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("IDENTITY_DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  username     String    @unique
+  passwordHash String
+  /// One of ADMIN | CASHIER | KITCHEN — see Role in @pos/shared.
+  role         String
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+
+  @@map("users")
+}
+
+model Session {
+  id               String    @id @default(uuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the opaque refresh token — the raw token is never stored.
+  refreshTokenHash String    @unique
+  expiresAt        DateTime
+  createdAt        DateTime  @default(now())
+  revokedAt        DateTime?
+
+  @@index([userId])
+  @@map("sessions")
+}

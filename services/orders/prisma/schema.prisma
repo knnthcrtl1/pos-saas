@@ -28,7 +28,21 @@ model Order {
   status        String
   /// CASH | CARD
   paymentMethod String
+  /// Amount actually due/paid — net of SC/PWD discount and VAT exemption.
   totalCents    Int
+  /// Net-of-VAT sales from VATable lines.
+  vatableSalesCents   Int @default(0)
+  /// 12% VAT charged on VATable lines.
+  vatAmountCents      Int @default(0)
+  /// Net-of-VAT sales from SC/PWD-eligible lines, before the 20% discount.
+  vatExemptSalesCents Int @default(0)
+  /// Zero-rated sales — always 0 in this MVP.
+  zeroRatedSalesCents Int @default(0)
+  /// Total SC/PWD discount granted on this order.
+  discountCents       Int @default(0)
+  /// SC/PWD cardholder details, snapshotted when a discount is applied.
+  scPwdIdNumber String?
+  scPwdName     String?
   voidReason    String?
   items         OrderItem[]
   createdAt     DateTime    @default(now())
@@ -51,6 +65,8 @@ model OrderItem {
   /// Array of SelectedOption from @pos/shared (option/choice labels + price deltas).
   selectedOptions    Json
   lineTotalCents     Int
+  /// false for alcohol/tobacco — excluded from the SC/PWD discount.
+  scPwdEligible      Boolean @default(true)
 
   @@index([orderId])
   @@map("order_items")

@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import {
   OrderStatus,
   type CreateOrderSnapshotRequest,
+  type PayOrderRequest,
   type SalesSummary,
 } from "@pos/shared";
 import type { EventBus } from "@pos/event-bus";
@@ -16,6 +17,16 @@ import {
 } from "../lib/order-service.js";
 import { publishOrderPaid, publishOrderVoided } from "../events/publishers.js";
 
+const scPwdSchema = {
+  type: "object",
+  required: ["idNumber", "name"],
+  additionalProperties: false,
+  properties: {
+    idNumber: { type: "string", minLength: 1, maxLength: 60 },
+    name: { type: "string", minLength: 1, maxLength: 120 },
+  },
+} as const;
+
 const createOrderBody = {
   type: "object",
   required: ["type", "paymentMethod", "items"],
@@ -23,6 +34,7 @@ const createOrderBody = {
   properties: {
     type: { type: "string", enum: ["DINE_IN", "TAKE_OUT"] },
     paymentMethod: { type: "string", enum: ["CASH", "CARD"] },
+    scPwd: scPwdSchema,
     items: {
       type: "array",
       minItems: 1,
@@ -36,6 +48,7 @@ const createOrderBody = {
           nameSnapshot: { type: "string", minLength: 1 },
           priceSnapshotCents: { type: "integer", minimum: 0 },
           quantity: { type: "integer", minimum: 1, maximum: 20 },
+          scPwdEligible: { type: "boolean" },
           selectedOptions: {
             type: "array",
             items: {
@@ -53,6 +66,18 @@ const createOrderBody = {
           },
         },
       },
+    },
+  },
+} as const;
+
+const payBody = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    scPwd: scPwdSchema,
+    excludedItemIds: {
+      type: "array",
+      items: { type: "string", minLength: 1 },
     },
   },
 } as const;
@@ -124,8 +149,14 @@ export function orderRoutes(bus: EventBus) {
       return { data: toOrder(row) };
     });
 
-    app.post<{ Params: { id: string } }>("/orders/:id/pay", async (req) => {
-      const order = await markPaid(req.params.id);
+    app.post<{
+      Params: { id: string };
+      Body: PayOrderRequest;
+    }>("/orders/:id/pay", { schema: { body: payBody } }, async (req) => {
+      const order = await markPaid(req.params.id, {
+        scPwd: req.body?.scPwd ?? null,
+        excludedItemIds: req.body?.excludedItemIds,
+      });
       await publishOrderPaid(bus, order);
       return { data: toOrder(order) };
     });

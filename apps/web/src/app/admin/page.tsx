@@ -1,11 +1,12 @@
 "use client";
 /**
- * Admin: hardcoded login (admin/admin123 — DECISIONS.md), then four tabs:
- * Dashboard (sales tiles + 7-day chart), Menu (catalog CRUD), Inventory
- * (restock + low-stock warnings), Orders (history). Data via gateway only.
+ * Admin: gated to the ADMIN role (RequireRole), then four tabs: Dashboard (sales
+ * tiles + 7-day chart), Menu (catalog CRUD), Inventory (restock + low-stock
+ * warnings), Orders (history). Data via gateway only.
  */
 import { useEffect, useMemo, useState } from "react";
 import {
+  Role,
   formatMoney,
   type AdminStockRow,
   type Category,
@@ -14,6 +15,8 @@ import {
   type SalesSummary,
 } from "@pos/shared";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { RequireRole } from "@/components/RequireRole";
 import { usePolling } from "@/lib/usePolling";
 
 // --- 7-day sales bar chart (single series → single hue, no legend) ---
@@ -481,34 +484,22 @@ function OrdersTab() {
   );
 }
 
-// --- page shell with login gate ---
+// --- page shell (ADMIN only) ---
 
 const TABS = ["Dashboard", "Menu", "Inventory", "Orders"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function AdminPage() {
-  const [token, setToken] = useState<string | null>(null);
-  const [checked, setChecked] = useState(false);
+  return (
+    <RequireRole roles={[Role.ADMIN]}>
+      <AdminConsole />
+    </RequireRole>
+  );
+}
+
+function AdminConsole() {
+  const { user, logout } = useAuth();
   const [tab, setTab] = useState<Tab>("Dashboard");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [loginError, setLoginError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setToken(localStorage.getItem("pos-admin-token"));
-    setChecked(true);
-  }, []);
-
-  const login = async () => {
-    try {
-      const { token: t } = await api.login(username, password);
-      localStorage.setItem("pos-admin-token", t);
-      setToken(t);
-      setLoginError(null);
-    } catch {
-      setLoginError("Invalid credentials");
-    }
-  };
 
   const body = useMemo(() => {
     switch (tab) {
@@ -523,54 +514,18 @@ export default function AdminPage() {
     }
   }, [tab]);
 
-  if (!checked) return null;
-
-  if (!token) {
-    return (
-      <main className="flex min-h-screen items-center justify-center p-6">
-        <form
-          className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-8 shadow"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void login();
-          }}
-        >
-          <h1 className="text-2xl font-bold">Admin Login</h1>
-          <input
-            className="w-full rounded-lg border p-3"
-            placeholder="Username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-          <input
-            className="w-full rounded-lg border p-3"
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          {loginError && <p className="text-sm text-red-600">{loginError}</p>}
-          <button className="w-full rounded-lg bg-slate-900 py-3 font-bold text-white">
-            Sign in
-          </button>
-        </form>
-      </main>
-    );
-  }
-
   return (
     <main className="mx-auto max-w-6xl p-4">
       <header className="mb-4 flex items-center justify-between">
         <h1 className="text-2xl font-bold">Admin</h1>
-        <button
-          className="text-sm text-slate-500 underline"
-          onClick={() => {
-            localStorage.removeItem("pos-admin-token");
-            setToken(null);
-          }}
-        >
-          Sign out
-        </button>
+        <div className="flex items-center gap-3 text-sm">
+          <span className="text-slate-500">
+            {user?.username} · <span className="font-semibold">{user?.role}</span>
+          </span>
+          <button className="text-slate-500 underline" onClick={() => void logout()}>
+            Sign out
+          </button>
+        </div>
       </header>
       <nav className="mb-4 flex gap-2">
         {TABS.map((t) => (

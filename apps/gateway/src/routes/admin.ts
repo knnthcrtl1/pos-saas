@@ -1,43 +1,27 @@
 /**
- * Admin BFF: login stub, catalog CRUD passthrough, inventory management, and
- * aggregate reads that span services. Guarded by the hardcoded bearer token
- * (documented DECISIONS.md limitation).
+ * Admin BFF: catalog CRUD passthrough, inventory management, and aggregate reads
+ * that span services. The whole scope requires an ADMIN access token, verified
+ * locally by the gateway (see lib/auth.ts). Login lives in routes/auth.ts.
  */
 import type { FastifyInstance } from "fastify";
-import type {
-  AdminStockRow,
-  Category,
-  LoginRequest,
-  Order,
-  Product,
-  ProductWithOptions,
-  SalesSummary,
-  StockLevel,
-  StockMovement,
+import {
+  Role,
+  type AdminStockRow,
+  type Category,
+  type Order,
+  type Product,
+  type ProductWithOptions,
+  type SalesSummary,
+  type StockLevel,
+  type StockMovement,
 } from "@pos/shared";
-import { ADMIN_PASSWORD, ADMIN_TOKEN, ADMIN_USER, env } from "../env.js";
+import { env } from "../env.js";
 import { http } from "../lib/service-client.js";
+import { requireRole } from "../lib/auth.js";
 
 export async function adminRoutes(app: FastifyInstance): Promise<void> {
-  app.post<{ Body: LoginRequest }>("/api/admin/login", async (req, reply) => {
-    const { username, password } = req.body ?? {};
-    if (username !== ADMIN_USER || password !== ADMIN_PASSWORD) {
-      return reply
-        .status(401)
-        .send({ error: { code: "BAD_CREDENTIALS", message: "Invalid username or password" } });
-    }
-    return { data: { token: ADMIN_TOKEN } };
-  });
-
   app.register(async (secured) => {
-    secured.addHook("preHandler", async (req, reply) => {
-      const auth = req.headers.authorization;
-      if (auth !== `Bearer ${ADMIN_TOKEN}`) {
-        return reply
-          .status(401)
-          .send({ error: { code: "UNAUTHORIZED", message: "Admin token required" } });
-      }
-    });
+    secured.addHook("preHandler", requireRole(Role.ADMIN));
 
     // --- menu management (catalog passthrough) ---
     secured.get("/api/admin/categories", async () => ({

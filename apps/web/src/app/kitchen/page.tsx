@@ -1,9 +1,10 @@
 "use client";
 /** Kitchen display: PREPARING / READY cards with elapsed time and advance buttons. */
 import { useEffect, useState } from "react";
-import type { Order } from "@pos/shared";
+import { Role, type Order } from "@pos/shared";
 import { api } from "@/lib/api";
 import { usePolling } from "@/lib/usePolling";
+import { RequireRole } from "@/components/RequireRole";
 
 function ElapsedTime({ since }: { since: string }) {
   const [, force] = useState(0);
@@ -65,6 +66,14 @@ function OrderCard({
 }
 
 export default function KitchenPage() {
+  return (
+    <RequireRole roles={[Role.KITCHEN, Role.ADMIN]}>
+      <KitchenScreen />
+    </RequireRole>
+  );
+}
+
+function KitchenScreen() {
   const { data: orders, refresh } = usePolling<Order[]>(() =>
     api.orders({ statuses: ["PREPARING", "READY"], date: "today" }),
   );

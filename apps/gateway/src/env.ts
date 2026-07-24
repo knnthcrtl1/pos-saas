@@ -14,10 +14,12 @@ export const env = {
   catalogUrl: process.env.CATALOG_URL ?? "http://localhost:3001",
   inventoryUrl: process.env.INVENTORY_URL ?? "http://localhost:3002",
   ordersUrl: process.env.ORDERS_URL ?? "http://localhost:3003",
+  identityUrl: process.env.IDENTITY_URL ?? "http://localhost:3004",
   webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
+  /** Shared HMAC secret — identity signs access JWTs, the gateway verifies them. */
+  jwtSecret: process.env.JWT_SECRET ?? "",
 };
 
-/** Hardcoded admin stub — documented in DECISIONS.md. */
-export const ADMIN_USER = "admin";
-export const ADMIN_PASSWORD = "admin123";
-export const ADMIN_TOKEN = "pos-admin-token";
+if (!env.jwtSecret) {
+  throw new Error("JWT_SECRET is not set — add it to the root .env before starting the gateway.");
+}

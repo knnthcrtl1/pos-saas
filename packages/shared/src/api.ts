@@ -3,12 +3,13 @@
  * Every JSON response is wrapped in the `ApiOk` / `ApiErr` envelope.
  */
 import type { Cents } from "./money.js";
-import type { OrderStatus, OrderType, PaymentMethod } from "./enums.js";
+import type { OrderStatus, OrderType, PaymentMethod, Role } from "./enums.js";
 import type {
   Category,
   Order,
   Product,
   ProductOption,
+  ScPwdHolder,
   StockLevel,
   StockMovement,
 } from "./dto.js";
@@ -71,6 +72,8 @@ export interface CreateOrderItemInput {
   quantity: number;
   /** Chosen option→choice pairs; gateway resolves labels/prices into snapshots. */
   selections?: { optionId: string; choiceId: string }[];
+  /** false for alcohol/tobacco — excluded from SC/PWD discount. Defaults true. */
+  scPwdEligible?: boolean;
 }
 
 /** What the web sends to the gateway. */
@@ -78,6 +81,8 @@ export interface CreateOrderRequest {
   type: OrderType;
   paymentMethod: PaymentMethod;
   items: CreateOrderItemInput[];
+  /** SC/PWD cardholder, when the discount is applied at placement (e.g. walk-up). */
+  scPwd?: ScPwdHolder;
 }
 
 /**
@@ -99,7 +104,20 @@ export interface CreateOrderSnapshotRequest {
       choiceLabel: string;
       priceDeltaCents: Cents;
     }[];
+    /** false for alcohol/tobacco — excluded from SC/PWD discount. Defaults true. */
+    scPwdEligible?: boolean;
   }[];
+  /** SC/PWD cardholder, when the discount is applied at placement. */
+  scPwd?: ScPwdHolder;
+}
+
+/**
+ * Cashier payment request. Optionally applies an SC/PWD discount at pay time;
+ * `excludedItemIds` flags order lines (alcohol/tobacco) that must not receive it.
+ */
+export interface PayOrderRequest {
+  scPwd?: ScPwdHolder;
+  excludedItemIds?: string[];
 }
 
 export interface UpdateOrderStatusRequest {
@@ -145,11 +163,53 @@ export interface AdminStockRow {
 
 export type AdminStockResponse = ApiOk<AdminStockRow[]>;
 
-// --- gateway: admin auth stub ---
+// --- identity: authentication ---
 
 export interface LoginRequest {
   username: string;
   password: string;
 }
 
-export type LoginResponse = ApiOk<{ token: string }>;
+/** The authenticated employee, safe to expose to the web client. */
+export interface AuthUser {
+  id: string;
+  username: string;
+  role: Role;
+}
+
+/**
+ * Issued by identity on login/refresh. `accessToken` is a short-lived signed JWT
+ * the gateway verifies locally; `refreshToken` is an opaque rotating credential
+ * exchanged at /auth/refresh for a new pair.
+ */
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+  user: AuthUser;
+}
+
+export type LoginResponse = ApiOk<AuthTokens>;
+
+export interface RefreshRequest {
+  refreshToken: string;
+}
+
+export type RefreshResponse = ApiOk<AuthTokens>;
+
+export interface LogoutRequest {
+  refreshToken: string;
+}
+
+/** Identity decoded from the access JWT, returned by GET /api/auth/me. */
+export type MeResponse = ApiOk<AuthUser>;
+
+/**
+ * Claims embedded in the access JWT. `sub` is the userId. Signed by identity,
+ * verified locally by the gateway — the shape lives here so the two sides can't
+ * drift. (JWT also carries standard `iat` / `exp` added by the signer.)
+ */
+export interface AccessTokenClaims {
+  sub: string;
+  username: string;
+  role: Role;
+}

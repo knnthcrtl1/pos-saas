@@ -5,6 +5,7 @@ import { ServiceError } from "./lib/service-client.js";
 import { menuRoutes } from "./routes/menu.js";
 import { orderRoutes } from "./routes/orders.js";
 import { adminRoutes } from "./routes/admin.js";
+import { authRoutes } from "./routes/auth.js";
 
 export function buildServer(): FastifyInstance {
   const app = Fastify({ logger: true });
@@ -32,6 +33,7 @@ export function buildServer(): FastifyInstance {
 
   app.get("/health", async () => ({ data: { status: "ok", service: "gateway" } }));
 
+  app.register(authRoutes);
   app.register(menuRoutes);
   app.register(orderRoutes);
   app.register(adminRoutes);

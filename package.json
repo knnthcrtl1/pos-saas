@@ -11,12 +11,12 @@
     "setup": "node scripts/setup-db.mjs",
     "generate": "pnpm -r run generate",
     "dev": "pnpm -r --parallel --stream run dev",
-    "dev:services": "pnpm --parallel --stream --filter @pos/catalog --filter @pos/inventory --filter @pos/orders --filter @pos/gateway run dev",
+    "dev:services": "pnpm --parallel --stream --filter @pos/catalog --filter @pos/inventory --filter @pos/orders --filter @pos/identity --filter @pos/gateway run dev",
     "build": "pnpm -r run build",
     "typecheck": "pnpm -r run typecheck",
-    "test": "pnpm -r run test",
+    "test": "pnpm -r --if-present run test",
     "migrate": "pnpm -r --sequential run migrate",
-    "seed": "pnpm --filter @pos/catalog run seed && pnpm --filter @pos/inventory run seed",
+    "seed": "pnpm --filter @pos/catalog run seed && pnpm --filter @pos/inventory run seed && pnpm --filter @pos/identity run seed",
     "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {

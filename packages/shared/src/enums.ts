@@ -43,6 +43,18 @@ export const StockMovementReason = {
 export type StockMovementReason =
   (typeof StockMovementReason)[keyof typeof StockMovementReason];
 
+/**
+ * Employee roles owned by services/identity. Carried (by name) in the access
+ * JWT and enforced at the gateway: admin CRUD = ADMIN; pay/void = CASHIER or
+ * ADMIN; kitchen status = KITCHEN or ADMIN.
+ */
+export const Role = {
+  ADMIN: "ADMIN",
+  CASHIER: "CASHIER",
+  KITCHEN: "KITCHEN",
+} as const;
+export type Role = (typeof Role)[keyof typeof Role];
+
 /** Event names on the `pos_events` bus channel. */
 export const EventType = {
   ORDER_PAID: "order.paid",

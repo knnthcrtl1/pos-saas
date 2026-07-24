@@ -1,10 +1,19 @@
 "use client";
 /** Now Serving board: big order numbers, Preparing vs Ready columns. */
-import type { Order } from "@pos/shared";
+import { Role, type Order } from "@pos/shared";
 import { api } from "@/lib/api";
 import { usePolling } from "@/lib/usePolling";
+import { RequireRole } from "@/components/RequireRole";
 
 export default function ServingPage() {
+  return (
+    <RequireRole roles={[Role.CASHIER, Role.ADMIN]}>
+      <ServingScreen />
+    </RequireRole>
+  );
+}
+
+function ServingScreen() {
   const { data: orders } = usePolling<Order[]>(() =>
     api.orders({ statuses: ["PREPARING", "READY"], date: "today" }),
   );

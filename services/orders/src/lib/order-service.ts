@@ -9,9 +9,12 @@ import { Prisma } from "../generated/prisma/client.js";
 import {
   OrderStatus,
   PaymentMethod,
+  computeOrderTotals,
   lineTotal,
   sum,
   type CreateOrderSnapshotRequest,
+  type OrderTotals,
+  type ScPwdHolder,
 } from "@pos/shared";
 import { prisma } from "../db/client.js";
 
@@ -72,10 +75,17 @@ export async function createOrder(
     const optionDelta = sum(item.selectedOptions.map((o) => o.priceDeltaCents));
     return {
       ...item,
+      scPwdEligible: item.scPwdEligible ?? true,
       lineTotalCents: lineTotal(item.priceSnapshotCents + optionDelta, item.quantity),
     };
   });
-  const totalCents = sum(lines.map((l) => l.lineTotalCents));
+  const totals = computeOrderTotals(
+    lines.map((l) => ({
+      lineTotalCents: l.lineTotalCents,
+      scPwdEligible: l.scPwdEligible,
+    })),
+    input.scPwd ?? null,
+  );
   const isCard = input.paymentMethod === PaymentMethod.CARD;
   const date = businessDate();
 
@@ -92,7 +102,7 @@ export async function createOrder(
         type: input.type,
         status: isCard ? OrderStatus.PAID : OrderStatus.PENDING_PAYMENT,
         paymentMethod: input.paymentMethod,
-        totalCents,
+        ...totalsData(totals, input.scPwd),
         items: {
           create: lines.map((line) => ({
             productId: line.productId,
@@ -101,6 +111,7 @@ export async function createOrder(
             quantity: line.quantity,
             selectedOptions: line.selectedOptions as unknown as Prisma.InputJsonValue,
             lineTotalCents: line.lineTotalCents,
+            scPwdEligible: line.scPwdEligible,
           })),
         },
       },
@@ -109,6 +120,20 @@ export async function createOrder(
   });
 
   return { order, publishPaid: isCard };
+}
+
+/** Maps a computed breakdown (+ optional cardholder) onto the Order columns. */
+function totalsData(totals: OrderTotals, scPwd?: ScPwdHolder | null) {
+  return {
+    totalCents: totals.totalDueCents,
+    vatableSalesCents: totals.vatableSalesCents,
+    vatAmountCents: totals.vatAmountCents,
+    vatExemptSalesCents: totals.vatExemptSalesCents,
+    zeroRatedSalesCents: totals.zeroRatedSalesCents,
+    discountCents: totals.scPwdDiscountCents,
+    scPwdIdNumber: scPwd?.idNumber ?? null,
+    scPwdName: scPwd?.name ?? null,
+  };
 }
 
 async function getOrThrow(orderId: string): Promise<OrderWithItems> {
@@ -120,14 +145,57 @@ async function getOrThrow(orderId: string): Promise<OrderWithItems> {
   return order;
 }
 
-/** Cashier marks a cash order as paid. Caller publishes order.paid on success. */
-export async function markPaid(orderId: string): Promise<OrderWithItems> {
+/** SC/PWD details a cashier may attach when collecting payment. */
+export interface PayOptions {
+  scPwd?: ScPwdHolder | null;
+  /** Order-item ids the cashier flags as excluded (alcohol/tobacco). */
+  excludedItemIds?: string[];
+}
+
+/**
+ * Cashier marks a cash order as paid. May attach an SC/PWD discount at this
+ * point: totals are recomputed from the order's stored lines (an item is
+ * eligible only if it was created eligible AND not excluded here), the VAT
+ * breakdown is finalized, and excluded lines are persisted as ineligible so the
+ * receipt reflects what was charged. Caller publishes order.paid on success.
+ */
+export async function markPaid(
+  orderId: string,
+  opts: PayOptions = {},
+): Promise<OrderWithItems> {
   const order = await getOrThrow(orderId);
   assertTransition(order.status as OrderStatus, OrderStatus.PAID);
-  return prisma.order.update({
-    where: { id: orderId },
-    data: { status: OrderStatus.PAID },
-    include: { items: true },
+
+  const excluded = new Set(opts.excludedItemIds ?? []);
+  const effective = order.items.map((item) => ({
+    id: item.id,
+    scPwdEligible: item.scPwdEligible && !excluded.has(item.id),
+  }));
+  const totals = computeOrderTotals(
+    order.items.map((item) => ({
+      lineTotalCents: item.lineTotalCents,
+      scPwdEligible:
+        effective.find((e) => e.id === item.id)?.scPwdEligible ?? false,
+    })),
+    opts.scPwd ?? null,
+  );
+
+  return prisma.$transaction(async (tx) => {
+    // Persist any newly-excluded lines so the stored eligibility matches the sale.
+    for (const item of effective) {
+      const original = order.items.find((i) => i.id === item.id);
+      if (original && original.scPwdEligible !== item.scPwdEligible) {
+        await tx.orderItem.update({
+          where: { id: item.id },
+          data: { scPwdEligible: item.scPwdEligible },
+        });
+      }
+    }
+    return tx.order.update({
+      where: { id: orderId },
+      data: { status: OrderStatus.PAID, ...totalsData(totals, opts.scPwd) },
+      include: { items: true },
+    });
   });
 }
 

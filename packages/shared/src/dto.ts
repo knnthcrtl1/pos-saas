@@ -73,6 +73,16 @@ export interface OrderItem {
   selectedOptions: SelectedOption[];
   /** (priceSnapshot + option deltas) × quantity. */
   lineTotalCents: Cents;
+  /** false for alcohol/tobacco — excluded from the SC/PWD discount. */
+  scPwdEligible: boolean;
+}
+
+/** Senior Citizen / PWD cardholder applying a statutory discount to an order. */
+export interface ScPwdHolder {
+  /** Government-issued SC/PWD ID number, captured for the sales journal. */
+  idNumber: string;
+  /** Cardholder name. */
+  name: string;
 }
 
 export interface Order {
@@ -83,7 +93,20 @@ export interface Order {
   status: OrderStatus;
   paymentMethod: PaymentMethod;
   items: OrderItem[];
+  /** Amount actually due/paid (net of any SC/PWD discount and VAT exemption). */
   totalCents: Cents;
+  /** Net-of-VAT sales from VATable lines. */
+  vatableSalesCents: Cents;
+  /** 12% VAT charged on VATable lines. */
+  vatAmountCents: Cents;
+  /** Net-of-VAT sales from SC/PWD-eligible lines, before the 20% discount. */
+  vatExemptSalesCents: Cents;
+  /** Zero-rated sales — always 0 in this MVP. */
+  zeroRatedSalesCents: Cents;
+  /** Total SC/PWD discount granted on this order. */
+  discountCents: Cents;
+  /** Present when an SC/PWD discount was applied. */
+  scPwd?: ScPwdHolder;
   /** Required when status is VOIDED. */
   voidReason?: string;
   createdAt: string;

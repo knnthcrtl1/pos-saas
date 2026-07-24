@@ -26,7 +26,7 @@ if (!adminUrl) {
   process.exit(1);
 }
 
-const DATABASES = ["pos_catalog", "pos_inventory", "pos_orders", "pos_bus"];
+const DATABASES = ["pos_catalog", "pos_inventory", "pos_orders", "pos_bus", "pos_identity"];
 
 const client = new pg.Client({ connectionString: adminUrl });
 try {

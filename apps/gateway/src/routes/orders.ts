@@ -3,14 +3,27 @@
  * orders service never reads another service's data.
  */
 import type { FastifyInstance } from "fastify";
-import type {
-  CreateOrderRequest,
-  CreateOrderSnapshotRequest,
-  Order,
-  ProductWithOptions,
+import {
+  Role,
+  type CreateOrderRequest,
+  type CreateOrderSnapshotRequest,
+  type Order,
+  type PayOrderRequest,
+  type ProductWithOptions,
 } from "@pos/shared";
 import { env } from "../env.js";
 import { ServiceError, http } from "../lib/service-client.js";
+import { requireRole } from "../lib/auth.js";
+
+const scPwdSchema = {
+  type: "object",
+  required: ["idNumber", "name"],
+  additionalProperties: false,
+  properties: {
+    idNumber: { type: "string", minLength: 1, maxLength: 60 },
+    name: { type: "string", minLength: 1, maxLength: 120 },
+  },
+} as const;
 
 const createOrderBody = {
   type: "object",
@@ -19,6 +32,7 @@ const createOrderBody = {
   properties: {
     type: { type: "string", enum: ["DINE_IN", "TAKE_OUT"] },
     paymentMethod: { type: "string", enum: ["CASH", "CARD"] },
+    scPwd: scPwdSchema,
     items: {
       type: "array",
       minItems: 1,
@@ -30,6 +44,7 @@ const createOrderBody = {
         properties: {
           productId: { type: "string", minLength: 1 },
           quantity: { type: "integer", minimum: 1, maximum: 20 },
+          scPwdEligible: { type: "boolean" },
           selections: {
             type: "array",
             items: {
@@ -48,6 +63,18 @@ const createOrderBody = {
   },
 } as const;
 
+const payBody = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    scPwd: scPwdSchema,
+    excludedItemIds: {
+      type: "array",
+      items: { type: "string", minLength: 1 },
+    },
+  },
+} as const;
+
 const badRequest = (code: string, message: string) =>
   new ServiceError(400, { error: { code, message } });
 
@@ -62,6 +89,7 @@ async function composeSnapshot(
   return {
     type: input.type,
     paymentMethod: input.paymentMethod,
+    scPwd: input.scPwd,
     items: input.items.map((item) => {
       const product = byId.get(item.productId);
       if (!product || !product.active) {
@@ -93,6 +121,7 @@ async function composeSnapshot(
         priceSnapshotCents: product.priceCents,
         quantity: item.quantity,
         selectedOptions,
+        scPwdEligible: item.scPwdEligible,
       };
     }),
   };
@@ -126,16 +155,22 @@ export async function orderRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post<{ Params: { id: string } }>("/api/orders/:id/pay", async (req) => {
-    return {
-      data: await http.post<Order>(
-        `${env.ordersUrl}/orders/${req.params.id}/pay`,
-      ),
-    };
-  });
+  app.post<{ Params: { id: string }; Body: PayOrderRequest }>(
+    "/api/orders/:id/pay",
+    { schema: { body: payBody }, preHandler: requireRole(Role.CASHIER, Role.ADMIN) },
+    async (req) => {
+      return {
+        data: await http.post<Order>(
+          `${env.ordersUrl}/orders/${req.params.id}/pay`,
+          req.body ?? {},
+        ),
+      };
+    },
+  );
 
   app.post<{ Params: { id: string }; Body: unknown }>(
     "/api/orders/:id/status",
+    { preHandler: requireRole(Role.KITCHEN, Role.ADMIN) },
     async (req) => {
       return {
         data: await http.post<Order>(
@@ -148,6 +183,7 @@ export async function orderRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string }; Body: unknown }>(
     "/api/orders/:id/void",
+    { preHandler: requireRole(Role.CASHIER, Role.ADMIN) },
     async (req) => {
       return {
         data: await http.post<Order>(
